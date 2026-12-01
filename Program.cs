@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using SystemBooks.Data;
 using SystemBooks.Models;
 using SystemBooks.Repositories;
@@ -232,6 +233,13 @@ class Program
             isbn = $"LIB-{_contadorIsbnAuto++:000}";
         }
 
+        if (_libroService.BuscarPorIsbn(isbn) != null)
+        {
+            Console.WriteLine($"\nYa existe un libro registrado con el ISBN '{isbn}'.");
+            PausaVolver("\nPresione una tecla para volver al menú de libros...");
+            return;
+        }
+
         Console.Write("Autor: ");
         string autor = (Console.ReadLine() ?? "").Trim();
         if (string.IsNullOrWhiteSpace(autor))
@@ -246,10 +254,21 @@ class Program
             anio = DateTime.Now.Year;
         }
 
-        Libro libro = new Libro(isbn, titulo, autor, anio);
-        _libroService.AgregarLibro(libro);
+        try
+        {
+            Libro libro = new Libro(isbn, titulo, autor, anio);
+            _libroService.AgregarLibro(libro);
+            Console.WriteLine($"\nLibro registrado con éxito. ISBN asignado: {libro.Isbn}");
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            Console.WriteLine("\nNo se pudo registrar el libro: ISBN duplicado o restricción en base de datos.");
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
+        }
 
-        Console.WriteLine($"\nLibro registrado con éxito. ISBN asignado: {libro.Isbn}");
         PausaVolver("\nPresione una tecla para volver al menú de libros...");
     }
 
@@ -423,8 +442,20 @@ class Program
         }
         else
         {
-            libro.Titulo = LeerTextoObligatorio("Nuevo título (obligatorio): ");
-            Console.WriteLine("\nTítulo actualizado.");
+            string isbnOriginal = libro.Isbn;
+            string nuevoTitulo = LeerTextoObligatorio("Nuevo título (obligatorio): ");
+            try
+            {
+                if (_libroService.ActualizarLibro(isbnOriginal, libro.Isbn, nuevoTitulo, libro.Autor, libro.AnioPublicacion, libro.Disponible))
+                {
+                    libro.Titulo = nuevoTitulo;
+                    Console.WriteLine("\nTítulo actualizado y guardado en base de datos.");
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nError de integridad en base de datos al actualizar el título.");
+            }
         }
         PausaVolver("\nPresione una tecla para volver...");
     }
@@ -442,8 +473,20 @@ class Program
         }
         else
         {
-            libro.Autor = LeerTextoObligatorio("Nuevo autor (obligatorio): ");
-            Console.WriteLine("\nAutor actualizado.");
+            string isbnOriginal = libro.Isbn;
+            string nuevoAutor = LeerTextoObligatorio("Nuevo autor (obligatorio): ");
+            try
+            {
+                if (_libroService.ActualizarLibro(isbnOriginal, libro.Isbn, libro.Titulo, nuevoAutor, libro.AnioPublicacion, libro.Disponible))
+                {
+                    libro.Autor = nuevoAutor;
+                    Console.WriteLine("\nAutor actualizado y guardado en base de datos.");
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nError de integridad en base de datos al actualizar el autor.");
+            }
         }
         PausaVolver("\nPresione una tecla para volver...");
     }
@@ -464,8 +507,18 @@ class Program
             Console.Write("Nuevo año de publicación: ");
             if (int.TryParse(Console.ReadLine(), out int nuevoAnio) && nuevoAnio > 0)
             {
-                libro.AnioPublicacion = nuevoAnio;
-                Console.WriteLine("\nAño actualizado.");
+                try
+                {
+                    if (_libroService.ActualizarLibro(libro.Isbn, libro.Isbn, libro.Titulo, libro.Autor, nuevoAnio, libro.Disponible))
+                    {
+                        libro.AnioPublicacion = nuevoAnio;
+                        Console.WriteLine("\nAño actualizado y guardado en base de datos.");
+                    }
+                }
+                catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+                {
+                    Console.WriteLine("\nError de integridad en base de datos al actualizar el año.");
+                }
             }
             else
             {
@@ -488,9 +541,20 @@ class Program
         }
         else
         {
+            string isbnOriginal = libro.Isbn;
             string nuevoIsbn = LeerTextoObligatorio("Nuevo ISBN (obligatorio): ");
-            libro.Isbn = nuevoIsbn;
-            Console.WriteLine($"\nISBN actualizado a: {libro.Isbn}");
+            try
+            {
+                if (_libroService.ActualizarLibro(isbnOriginal, nuevoIsbn, libro.Titulo, libro.Autor, libro.AnioPublicacion, libro.Disponible))
+                {
+                    libro.Isbn = nuevoIsbn;
+                    Console.WriteLine($"\nISBN actualizado a: {libro.Isbn} y guardado en base de datos.");
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nNo se pudo actualizar el ISBN: ya existe otro libro con ese ISBN.");
+            }
         }
         PausaVolver("\nPresione una tecla para volver...");
     }
@@ -584,6 +648,13 @@ class Program
         Console.WriteLine("=== REGISTRAR USUARIO ===");
 
         string doc = LeerTextoObligatorio("Documento (obligatorio): ");
+        if (_usuarioService.BuscarPorDocumento(doc) != null)
+        {
+            Console.WriteLine($"\nYa existe un usuario registrado con el documento '{doc}'.");
+            PausaVolver("\nPresione una tecla para volver al menú de usuarios...");
+            return;
+        }
+
         string nombre = LeerTextoObligatorio("Nombre (obligatorio): ");
 
         Console.Write("Email: ");
@@ -593,10 +664,21 @@ class Program
             email = "sin-correo@biblioteca.local";
         }
 
-        Usuario usuario = new Usuario(doc, nombre, email);
-        _usuarioService.AgregarUsuario(usuario);
+        try
+        {
+            Usuario usuario = new Usuario(doc, nombre, email);
+            _usuarioService.AgregarUsuario(usuario);
+            Console.WriteLine("\nUsuario registrado con éxito.");
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            Console.WriteLine("\nNo se pudo registrar el usuario: documento duplicado o restricción en base de datos.");
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
+        }
 
-        Console.WriteLine("\nUsuario registrado con éxito.");
         PausaVolver("\nPresione una tecla para volver al menú de usuarios...");
     }
 
@@ -699,8 +781,19 @@ class Program
         }
         else
         {
-            u.Nombre = LeerTextoObligatorio("Nuevo nombre (obligatorio): ");
-            Console.WriteLine("\nNombre actualizado.");
+            string nuevoNombre = LeerTextoObligatorio("Nuevo nombre (obligatorio): ");
+            try
+            {
+                if (_usuarioService.ActualizarUsuario(u.Documento, u.Documento, nuevoNombre, u.Email, u.Activo))
+                {
+                    u.Nombre = nuevoNombre;
+                    Console.WriteLine("\nNombre actualizado y guardado en base de datos.");
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nError de integridad en base de datos al actualizar el nombre.");
+            }
         }
         PausaVolver("\nPresione una tecla para volver...");
     }
@@ -718,8 +811,19 @@ class Program
         }
         else
         {
-            u.Email = LeerTextoObligatorio("Nuevo email (obligatorio): ");
-            Console.WriteLine("\nContacto actualizado.");
+            string nuevoEmail = LeerTextoObligatorio("Nuevo email (obligatorio): ");
+            try
+            {
+                if (_usuarioService.ActualizarUsuario(u.Documento, u.Documento, u.Nombre, nuevoEmail, u.Activo))
+                {
+                    u.Email = nuevoEmail;
+                    Console.WriteLine("\nContacto actualizado y guardado en base de datos.");
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nError de integridad en base de datos al actualizar el contacto.");
+            }
         }
         PausaVolver("\nPresione una tecla para volver...");
     }
@@ -737,8 +841,19 @@ class Program
         }
         else
         {
-            u.Activo = !u.Activo;
-            Console.WriteLine($"\nEstado actualizado. Activo: {(u.Activo ? "Sí" : "No")}");
+            bool nuevoEstado = !u.Activo;
+            try
+            {
+                if (_usuarioService.ActualizarUsuario(u.Documento, u.Documento, u.Nombre, u.Email, nuevoEstado))
+                {
+                    u.Activo = nuevoEstado;
+                    Console.WriteLine($"\nEstado actualizado y guardado en base de datos. Activo: {(u.Activo ? "Sí" : "No")}");
+                }
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nError de integridad en base de datos al cambiar el estado.");
+            }
         }
         PausaVolver("\nPresione una tecla para volver...");
     }
@@ -835,49 +950,30 @@ class Program
         Console.Clear();
         Console.WriteLine("=== CREAR PRÉSTAMO ===");
 
-        Console.Write("ID del préstamo (entero): ");
-        if (!int.TryParse(Console.ReadLine(), out int id))
-        {
-            Console.WriteLine("\nID inválido.");
-            PausaVolver("\nPresione una tecla para volver...");
-            return;
-        }
-
         Console.Write("ISBN o # de lista del libro: ");
         string criterioLibro = Console.ReadLine() ?? "";
-        Libro? libro = BuscarLibroPorIsbnONumero(criterioLibro);
-
-        if (libro == null || !libro.Disponible)
-        {
-            Console.WriteLine("\nEl libro no existe o no está disponible.");
-            PausaVolver("\nPresione una tecla para volver...");
-            return;
-        }
 
         Console.Write("Documento del usuario: ");
         string doc = (Console.ReadLine() ?? "").Trim();
-        Usuario? usuario = _usuarioService.BuscarPorDocumento(doc);
 
-        if (usuario == null || !usuario.Activo)
+        try
         {
-            Console.WriteLine("\nEl usuario no existe o está inactivo.");
-            PausaVolver("\nPresione una tecla para volver...");
-            return;
+            long nuevoId = _prestamoService.RegistrarPrestamoTransaccional(criterioLibro, doc);
+            Console.WriteLine($"\nPréstamo creado con éxito (ID asignado: {nuevoId}) y libro marcado como no disponible.");
+        }
+        catch (OperacionPrestamoException ex)
+        {
+            Console.WriteLine($"\nNo se pudo completar el préstamo: {ex.Message}");
+        }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            Console.WriteLine("\nError de integridad en base de datos (restricción UNIQUE o FOREIGN KEY).");
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
         }
 
-        Prestamo prestamo = new Prestamo
-        {
-            Id = id,
-            LibroPrestado = libro,
-            UsuarioPrestatario = usuario,
-            FechaPrestamo = DateTime.Now,
-            Estado = EstadoPrestamo.Activo
-        };
-
-        libro.Disponible = false;
-        _prestamoService.AgregarPrestamo(prestamo);
-
-        Console.WriteLine("\nPréstamo creado con éxito.");
         PausaVolver("\nPresione una tecla para volver al menú de préstamos...");
     }
 
@@ -998,27 +1094,31 @@ class Program
         Console.Clear();
         Console.WriteLine("=== REGISTRAR DEVOLUCIÓN ===");
         Console.Write("Ingrese ID del préstamo: ");
-        if (!int.TryParse(Console.ReadLine(), out int id))
+        if (!long.TryParse(Console.ReadLine(), out long id))
         {
             Console.WriteLine("\nID inválido.");
             PausaVolver("\nPresione una tecla para volver...");
             return;
         }
 
-        Prestamo? p = _prestamoService.BuscarPorId(id);
-        if (p == null)
+        try
         {
-            Console.WriteLine("\nPréstamo no encontrado.");
+            _prestamoService.RegistrarDevolucionTransaccional(id);
+            Console.WriteLine("\nDevolución registrada con éxito y libro marcado como disponible.");
         }
-        else
+        catch (OperacionPrestamoException ex)
         {
-            p.Estado = EstadoPrestamo.Devuelto;
-            if (p.LibroPrestado != null)
-            {
-                p.LibroPrestado.Disponible = true;
-            }
-            Console.WriteLine("\nDevolución registrada con éxito.");
+            Console.WriteLine($"\nNo se pudo registrar la devolución: {ex.Message}");
         }
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+        {
+            Console.WriteLine("\nError de integridad en base de datos al actualizar la devolución.");
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
+        }
+
         PausaVolver("\nPresione una tecla para volver...");
     }
 
