@@ -1,18 +1,29 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
+using SystemBooks.Data;
 using SystemBooks.Models;
+using SystemBooks.Repositories;
 using SystemBooks.Services;
 
 class Program
 {
-    private static readonly LibroService _libroService = new LibroService();
-    private static readonly UsuarioService _usuarioService = new UsuarioService();
-    private static readonly PrestamoService _prestamoService = new PrestamoService();
+    private static readonly Database _database = new Database();
+    private static readonly ILibroRepository _libroRepo = new LibroRepository(_database);
+    private static readonly IUsuarioRepository _usuarioRepo = new UsuarioRepository(_database);
+    private static readonly IPrestamoRepository _prestamoRepo = new PrestamoRepository(_database);
+
+    private static readonly LibroService _libroService = new LibroService(_libroRepo, _database);
+    private static readonly UsuarioService _usuarioService = new UsuarioService(_usuarioRepo, _database);
+    private static readonly PrestamoService _prestamoService = new PrestamoService(_prestamoRepo, _libroRepo, _usuarioRepo, _database);
     private static int _contadorIsbnAuto = 1;
+
+
+
 
     static void Main(string[] args)
     {
+        _database.Initialize();
         ShowMainMenu();
     }
 
@@ -286,7 +297,7 @@ class Program
         } while (!back);
     }
 
-    static void ImprimirLibros(List<Libro> libros)
+    static void ImprimirLibros(IReadOnlyList<Libro> libros)
     {
         if (libros == null || libros.Count == 0)
         {
@@ -914,7 +925,7 @@ class Program
         } while (!back);
     }
 
-    static void ImprimirPrestamos(List<Prestamo> prestamos)
+    static void ImprimirPrestamos(IReadOnlyList<Prestamo> prestamos)
     {
         if (prestamos == null || prestamos.Count == 0)
         {
