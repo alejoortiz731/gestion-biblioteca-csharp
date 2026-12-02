@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using SystemBooks.Data;
 using SystemBooks.Models;
 using SystemBooks.Repositories;
@@ -106,17 +107,40 @@ namespace SystemBooks.Services
             return _repositorio.Actualizar(actualizado, existente.Documento);
         }
 
-        public bool EliminarUsuarioPorId(long id) => _repositorio.Eliminar(id);
+        public bool EliminarUsuarioPorId(long id)
+        {
+            try
+            {
+                return _repositorio.Eliminar(id);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new InvalidOperationException(
+                    $"No se puede eliminar el usuario con ID {id} porque tiene préstamos registrados.",
+                    ex);
+            }
+        }
 
         public bool EliminarUsuarioPorDocumento(string documento)
         {
             if (string.IsNullOrWhiteSpace(documento) || _database is null) return false;
 
-            using var connection = _database.GetConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM usuarios WHERE documento = $documento;";
-            command.Parameters.AddWithValue("$documento", documento.Trim());
-            return command.ExecuteNonQuery() > 0;
+            string docLimpio = documento.Trim();
+
+            try
+            {
+                using var connection = _database.GetConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM usuarios WHERE documento = $documento;";
+                command.Parameters.AddWithValue("$documento", docLimpio);
+                return command.ExecuteNonQuery() > 0;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new InvalidOperationException(
+                    $"No se puede eliminar el usuario con documento '{docLimpio}' porque tiene préstamos registrados.",
+                    ex);
+            }
         }
 
         public (int Total, int Activos, int Inactivos) ObtenerKpisUsuarios()

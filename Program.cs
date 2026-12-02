@@ -575,9 +575,31 @@ class Program
         {
             Console.WriteLine("\nNo se puede eliminar: el libro se encuentra prestado.");
         }
-        else if (_libroService.EliminarLibroPorIsbn(libro.Isbn))
+        else
         {
-            Console.WriteLine("\nLibro eliminado con éxito.");
+            try
+            {
+                if (_libroService.EliminarLibroPorIsbn(libro.Isbn))
+                {
+                    Console.WriteLine("\nLibro eliminado con éxito.");
+                }
+                else
+                {
+                    Console.WriteLine("\nNo se pudo eliminar el libro.");
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                Console.WriteLine($"\nNo se pudo eliminar: {ex.Message}");
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nNo se puede eliminar: el libro tiene registros asociados en la base de datos.");
+            }
+            catch (SqliteException ex)
+            {
+                Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
+            }
         }
         PausaVolver("\nPresione una tecla para volver al menú de libros...");
     }
@@ -874,13 +896,31 @@ class Program
         {
             Console.WriteLine("\nNo se puede eliminar: el usuario tiene préstamos activos.");
         }
-        else if (_usuarioService.EliminarUsuarioPorDocumento(doc))
-        {
-            Console.WriteLine("\nUsuario eliminado con éxito.");
-        }
         else
         {
-            Console.WriteLine("\nUsuario no encontrado.");
+            try
+            {
+                if (_usuarioService.EliminarUsuarioPorDocumento(doc))
+                {
+                    Console.WriteLine("\nUsuario eliminado con éxito.");
+                }
+                else
+                {
+                    Console.WriteLine("\nUsuario no encontrado.");
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                Console.WriteLine($"\nNo se puede eliminar: {ex.Message}");
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                Console.WriteLine("\nNo se puede eliminar: el usuario tiene registros asociados en la base de datos.");
+            }
+            catch (SqliteException ex)
+            {
+                Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
+            }
         }
         PausaVolver("\nPresione una tecla para volver al menú de usuarios...");
     }
@@ -1140,13 +1180,24 @@ class Program
             p.LibroPrestado.Disponible = true;
         }
 
-        if (_prestamoService.EliminarPrestamoPorId(id))
+        try
         {
-            Console.WriteLine("\nPréstamo eliminado con éxito.");
+            if (_prestamoService.EliminarPrestamoPorId(id))
+            {
+                Console.WriteLine("\nPréstamo eliminado con éxito.");
+            }
+            else
+            {
+                Console.WriteLine("\nPréstamo no encontrado.");
+            }
         }
-        else
+        catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
         {
-            Console.WriteLine("\nPréstamo no encontrado.");
+            Console.WriteLine("\nNo se puede eliminar el préstamo por restricción de integridad en la base de datos.");
+        }
+        catch (SqliteException ex)
+        {
+            Console.WriteLine($"\nError de SQLite (código {ex.SqliteErrorCode}): {ex.Message}");
         }
         PausaVolver("\nPresione una tecla para volver al menú de préstamos...");
     }

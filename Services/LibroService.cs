@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Microsoft.Data.Sqlite;
 using SystemBooks.Data;
 using SystemBooks.Models;
 using SystemBooks.Repositories;
@@ -158,17 +159,40 @@ namespace SystemBooks.Services
             return _repositorio.Actualizar(actualizado, existente.Isbn);
         }
 
-        public bool EliminarLibroPorId(long id) => _repositorio.Eliminar(id);
+        public bool EliminarLibroPorId(long id)
+        {
+            try
+            {
+                return _repositorio.Eliminar(id);
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new InvalidOperationException(
+                    $"No se puede eliminar el libro con ID {id} porque tiene préstamos registrados.",
+                    ex);
+            }
+        }
 
         public bool EliminarLibroPorIsbn(string isbn)
         {
             if (string.IsNullOrWhiteSpace(isbn) || _database is null) return false;
 
-            using var connection = _database.GetConnection();
-            using var command = connection.CreateCommand();
-            command.CommandText = "DELETE FROM libros WHERE isbn = $isbn;";
-            command.Parameters.AddWithValue("$isbn", isbn.Trim());
-            return command.ExecuteNonQuery() > 0;
+            string isbnLimpio = isbn.Trim();
+
+            try
+            {
+                using var connection = _database.GetConnection();
+                using var command = connection.CreateCommand();
+                command.CommandText = "DELETE FROM libros WHERE isbn = $isbn;";
+                command.Parameters.AddWithValue("$isbn", isbnLimpio);
+                return command.ExecuteNonQuery() > 0;
+            }
+            catch (SqliteException ex) when (ex.SqliteErrorCode == 19)
+            {
+                throw new InvalidOperationException(
+                    $"No se puede eliminar el libro con ISBN '{isbnLimpio}' porque tiene préstamos registrados.",
+                    ex);
+            }
         }
 
         public (int Total, int Disponibles, int Prestados) ObtenerKpisLibros()
